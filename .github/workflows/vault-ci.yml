@@ -21,6 +21,9 @@ jobs:
         run: python3 scripts/check-backup-privacy.py --quiet
 
       - name: Check repo privacy (school names / phone / email / local paths)
+        env:
+          PRIVACY_PATTERNS: ${{ secrets.PRIVACY_PATTERNS }}
+          STRICT_PRIVACY: "1"
         run: python3 scripts/check-repo-privacy.py
 
       # 官网 + 文档站静态门禁（快，无依赖）
