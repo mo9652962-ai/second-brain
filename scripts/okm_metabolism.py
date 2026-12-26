@@ -8,7 +8,7 @@
 
 import os
 import re
-import base64
+import sys
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -16,33 +16,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KNOWLEDGE_DIR = ROOT / 'knowledge'
 METABOLISM_MD = KNOWLEDGE_DIR / 'METABOLISM.md'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from privacy_loader import compile_privacy_regex, load_privacy_patterns  # noqa: E402
 
-_OBFUSCATED = [
-    '5qGC6Iiq', '5qGC5p6X6Iiq5aSp5bel5Lia5a2m6Zmi', '6Iiq56m65a6H6Iiq5a2m6Zmi',
-    '6aOe6KGM5Zmo6LSo6YeP5LiO5Y+v6Z2g5oCn', 'Z3VhdFwuZWR1XC5jbg==',
-    '5qGC55S1', '5qGC5p6X55S15a2Q56eR5oqA5aSn5a2m', 'MDgwNDAw',
-    '6ICD56CU6ICD6K+B6Lev57q/5Zu+', '6ICD56CU6KeE5YiS', '6ICD56CU55uu5qCH',
-    'MzE5NTQ='
-]
-
-def load_privacy_patterns() -> list[str]:
-    patterns = []
-    pats_file = ROOT / 'scripts' / 'private-patterns.txt'
-    if pats_file.is_file():
-        for line in pats_file.read_text(encoding='utf-8', errors='ignore').splitlines():
-            l = line.strip()
-            if l and not l.startswith('#'):
-                patterns.append(re.escape(l))
-    else:
-        for b in _OBFUSCATED:
-            try:
-                dec = base64.b64decode(b).decode('utf-8')
-                patterns.append(dec if '\\' in dec else re.escape(dec))
-            except Exception:
-                pass
-    return patterns
-
-PRIVACY_REGEX = re.compile('|'.join(load_privacy_patterns()), re.IGNORECASE)
+PRIVACY_REGEX = compile_privacy_regex(
+    load_privacy_patterns(ROOT),
+    ignore_case=True,
+)
 
 def is_safe(text: str) -> bool:
     return not bool(PRIVACY_REGEX.search(text))

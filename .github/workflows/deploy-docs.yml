@@ -45,6 +45,9 @@ jobs:
 
       # ── 1. 组装知识库源目录（全库 tracked *.md）──────────────
       - name: Assemble docs sources
+        env:
+          PRIVACY_PATTERNS: ${{ secrets.PRIVACY_PATTERNS }}
+          STRICT_PRIVACY: "1"
         run: |
           set -euo pipefail
           python scripts/gen-llms-txt.py
