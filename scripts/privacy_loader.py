@@ -38,23 +38,42 @@ INFRA_PATTERNS: tuple[str, ...] = (
 _NEVER_MATCH = re.compile(r"(?!x)x")
 
 
-def _parse_pattern_lines(raw_text: str) -> list[str]:
+def _parse_pattern_lines(raw_text: str, source: str = "unknown") -> list[str]:
     patterns: list[str] = []
-    for line in raw_text.splitlines():
+    invalid_lines: list[tuple[int, str]] = []
+    for line_no, line in enumerate(raw_text.splitlines(), start=1):
         entry = line.strip()
         if not entry or entry.startswith("#"):
             continue
         if entry.startswith(REGEX_PREFIX):
             expr = entry[len(REGEX_PREFIX) :].strip()
-            if expr:
-                patterns.append(expr)
+            if not expr:
+                continue
+            try:
+                # Validate wrapped expression to catch both syntax errors and inline global flags.
+                re.compile(f"(?:{expr})")
+            except re.error as exc:
+                invalid_lines.append((line_no, str(exc)))
+                continue
+            patterns.append(expr)
         else:
             patterns.append(re.escape(entry))
+
+    if invalid_lines:
+        for line_no, msg in invalid_lines:
+            print(
+                f"[ERROR] Invalid regex in {source} at line {line_no}: {msg} "
+                "(raw pattern omitted to avoid leaking secrets; fix regex syntax "
+                "or remove the 'regex:' prefix to match literally).",
+                file=sys.stderr,
+            )
+        raise SystemExit(1)
+
     return patterns
 
 
 def _is_truthy(value: str | None) -> bool:
-    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+    return (value or "").strip().lear() in {"1", "true", "yes", "on"}
 
 
 def load_personal_patterns(root: Path | str | None = None) -> tuple[list[str], str]:
@@ -62,61 +81,4 @@ def load_personal_patterns(root: Path | str | None = None) -> tuple[list[str], s
 
     Priority: ``PRIVACY_PATTERNS`` env var > ``scripts/private-patterns.txt``.
     """
-    env_raw = os.environ.get(ENV_PATTERNS_VAR, "")
-    if env_raw.strip():
-        return _parse_pattern_lines(env_raw), f"env:{ENV_PATTERNS_VAR}"
-
-    base = Path(root) if root is not None else Path(__file__).resolve().parent.parent
-    pats_file = base / DEFAULT_PATTERNS_RELPATH
-    if pats_file.is_file():
-        text = pats_file.read_text(encoding="utf-8", errors="ignore")
-        return _parse_pattern_lines(text), str(pats_file)
-
-    return [], "none"
-
-
-def load_privacy_patterns(
-    root: Path | str | None = None,
-    *,
-    include_phone: bool = False,
-    include_email: bool = False,
-    include_infra: bool = False,
-    strict: bool | None = None,
-) -> list[str]:
-    """Load personal patterns (from Secret/file) plus selected generic patterns."""
-    personal, source = load_personal_patterns(root)
-    if strict is None:
-        strict = _is_truthy(os.environ.get(ENV_STRICT_VAR))
-
-    if strict and not personal:
-        print(
-            f"[ERROR] {ENV_STRICT_VAR}=1 is set, but no personal privacy patterns were loaded "
-            f"(source={source}). Configure GitHub Secret {ENV_PATTERNS_VAR} or create "
-            f"{DEFAULT_PATTERNS_RELPATH}.",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
-
-    if not personal and source == "none":
-        print(
-            f"[WARN] No personal privacy patterns found (set {ENV_PATTERNS_VAR} or create "
-            f"{DEFAULT_PATTERNS_RELPATH}); running with generic rules only.",
-            file=sys.stderr,
-        )
-
-    patterns = list(personal)
-    if include_infra:
-        patterns.extend(INFRA_PATTERNS)
-    if include_phone:
-        patterns.append(PHONE_PATTERN)
-    if include_email:
-        patterns.append(EMAIL_PATTERN)
-    return patterns
-
-
-def compile_privacy_regex(patterns: list[str], *, ignore_case: bool = False) -> re.Pattern[str]:
-    """Compile a list of regex strings; returns a never-matching regex when empty."""
-    if not patterns:
-        return _NEVER_MATCH
-    flags = re.IGNORECASE if ignore_case else 0
-    return re.compile("|".join(f"(?:{p})" for p in patterns), flags)
+    env_raw = os.environ.get(ENV_PATTERNS_VAZ%, "")
